@@ -349,7 +349,7 @@ const MAP=[ // key, header, fallback column index (A=0)
  ["imp","impact",13],["ct","customerstype",18],["tk","hftticket",19],["rep","repayremark",20],["k1","ca1keyapprove",41],
  ["src","servicerootcause",45],["rs","onsiteresolution",46],["fa","fixedat",47],["xa","externalaction",48],["ua","updateactions",50],["ls","linkstatus",67]];
 // other header names used by some report versions
-const ALIAS={r:["region"],e:["engineer1","engineer"],lb:["labour","labourname"],nn:["nocengineer"],tc:["tktcreatedtime","ticketcreatedtime"],tr:["resolvedtime"],rcc:["rootcause"],src:["actiontaken"],rs:["rccategory"],ct:["boxtypeports"]};
+const ALIAS={r:["region"],e:["engineer1","engineer"],lb:["labour","labourname"],nn:["nocengineer"],tc:["tktcreatedtime","ticketcreatedtime"],tr:["engresolvedtime","engineerresolvedtime","resolvedtime"],tk:["ticketno","ticketnumber","ticket"],rcc:["rootcause"],src:["actiontaken"],rs:["rccategory"],ct:["boxtypeports"]};
 const CORE=new Set(["nn","te","r","o","c1","bx","cat","tw","e","eid","e2","e2id","bk","lb","car","du","pb","pa","rc","be"]);
 function cellDate(v){
   if(v==null||v==="")return null;
@@ -906,7 +906,7 @@ function daily(P){
   P.append(el("div",{class:"grid"},att,gaps));
   const imp=el("div",{});
   imp.append(kpis([{v:sum(F.map(r=>r.imp)),k:"Customers impacted"},{v:R.filter(r=>/sla/i.test(r.ct||"")).length,k:"FR-SLA sites"},{v:R.filter(r=>r.ct&&!/sla/i.test(r.ct)).length,k:"Business / other customer sites"},{v:R.filter(r=>/repay/i.test(r.rep||"")).length,k:"Repay sites"},{v:uniq(R,r=>r.tk),k:"HFT tickets"},{v:(sum(port.map(r=>r.diff))>0?"+":"")+sum(port.map(r=>r.diff)),k:"Net port change"}]));
-  P.append(el("div",{class:"grid",style:"margin-top:16px"},card("Customer impact","From Impact, Customers Type, Repay Remark, HFT Ticket and port checks",imp,el("p",{class:"note",text:"Customer types: "+(count(R,r=>r.ct).map(x=>x[0]+" "+x[1]).join(", ")||"none entered")}))));
+  P.append(el("div",{class:"grid",style:"margin-top:16px"},card("Customer impact","From Impact, Customers Type, Repay Remark, Ticket No. and port checks",imp,el("p",{class:"note",text:"Customer types: "+(count(R,r=>r.ct).map(x=>x[0]+" "+x[1]).join(", ")||"none entered")}))));
   P.append(el("div",{class:"grid",style:"margin-top:16px"},
     card("How it was fixed","Onsite Resolution",canvas("dRes")),
     card("Where it was fixed","Fixed at",canvas("dFix")),
@@ -1203,7 +1203,7 @@ function svStats(a,type){
 const hCell=(m,target)=>m==null?"—":el("span",{class:target==null?"":m<=target?"c-ok":"c-pend",text:fmtH(m)});
 function service(P){
   const ALLT=svRows(),ds=dates();
-  if(!ALLT.length){P.append(el("div",{class:"empty"},el("h2",{text:"No service-time data yet"}),el("p",{text:"Upload a report that has the Type (DD), TKT Created Time (DE) and Today Resolved Time (DF) columns."})));return;}
+  if(!ALLT.length){P.append(el("div",{class:"empty"},el("h2",{text:"No service-time data yet"}),el("p",{text:"Upload a report that has the Type (DD), TKT Created Time (DE) and Eng Resolved Time (DF) columns."})));return;}
   const tDates=[...new Set(ALLT.map(r=>r.d))].sort(),last=tDates[tDates.length-1];
   if(!SV.to||!SV.from){SV.to=last;SV.from=dstr(dnum(last)-6);}
   // ---- filter bar
@@ -1234,7 +1234,7 @@ function service(P){
   const T=typed.filter(r=>(!SV.cats.length||SV.cats.includes(r.cat||"(blank)"))&&(!SV.regs.length||SV.regs.includes(r.r||"(blank)"))&&(SV.issue==="All"||(SV.issue==="(none)"?!r.it:r.it===SV.issue)));
   const types=SV.type==="All"?["CA1","CA2"]:[SV.type];
   const days=new Set(T.map(r=>r.d)).size;
-  P.append(el("p",{class:"ctx",text:"Service time = Today Resolved Time (DF) − TKT Created Time (DE), for rows with a Type (DD). "+T.length+" tickets from "+nice(SV.from)+" to "+nice(SV.to)+" ("+days+" days with tickets). Percentiles are the standard Excel PERCENTILE.INC method."}));
+  P.append(el("p",{class:"ctx",text:"Service time = Eng Resolved Time (DF; “Today Resolved Time” in files before 25 Nov) − TKT Created Time (DE), for rows with a Type (DD). "+T.length+" tickets from "+nice(SV.from)+" to "+nice(SV.to)+" ("+days+" days with tickets). Percentiles are the standard Excel PERCENTILE.INC method."}));
   if(!T.length){P.append(el("p",{class:"msg err",text:"No tickets match these filters."}));return;}
   // ---- target cards
   const cards=el("div",{class:"svcards"});
@@ -1334,7 +1334,7 @@ function rpBuild(){
   if(has("engineers")){sec("Engineers",rptTable(D.engineers));add("Engineers",D.engineers);}
   if(has("repeats")){const rp=faultRepeats(R.filter(r=>r.st==="ok")).map(x=>({Box:x.name,"Times resolved":x.n,Dates:x.dates,Township:x.tw,Engineers:x.eng,"Last fix":x.fix,"Root cause":x.rc}));sec("Repeated Site Down sites, resolved more than once ("+rp.length+")",rp.length?rptTable(rp.slice(0,80)):el("p",{text:"None in this period."}));add("Repeated Site Down",rp);}
   if(has("service")){
-    if(!T.length)sec("Service time",el("p",{text:"No tickets with Type, TKT Created Time and Today Resolved Time in this period."}));
+    if(!T.length)sec("Service time",el("p",{text:"No tickets with Type, TKT Created Time and Eng Resolved Time in this period."}));
     else{const h=m=>m==null?"":Math.round(m/6)/10;
       const sum1=["CA1","CA2"].map(t=>{const s=svStats(T.filter(r=>r.bt===t),t);return{Type:t,Tickets:s.n,"Average (h)":h(s.avg),"Median (h)":h(s.med),"P80 (h)":h(s.p80),"P80 target (h)":SVT[t].p80/60,"P80 result":s.n?(s.ok80?"👍 Met":"👎 Missed"):"","P90 (h)":h(s.p90),"P90 target (h)":SVT[t].p90/60,"P90 result":s.n?(s.ok90?"👍 Met":"👎 Missed"):"","Within P90 target %":s.in90};}).filter(x=>x.Tickets);
       const by=fn=>count(T,fn).map(([k])=>{const a=T.filter(r=>fn(r)===k),o={Name:k};["CA1","CA2"].forEach(t=>{const s=svStats(a.filter(r=>r.bt===t),t);o[t+" tickets"]=s.n;o[t+" P80 (h)"]=h(s.p80);o[t+" P90 (h)"]=h(s.p90);});return o;});
