@@ -304,8 +304,13 @@ let ALL=[];          // flattened rows with date + time, for the selected city
 let ALLF=[];         // all cities
 // City: Yangon rows have CA2 Region R1 / R1S / R2 / R2S; other cities use their code (BOB, MAM, MYW, TOB...)
 const YGN_REG=/^R[12]S?$/i;
-function cityOf(r){if(r.cy)return r.cy;const g=String(r.r||"").trim().toUpperCase();if(!g||YGN_REG.test(g))return"YGN";return g;}
-const CITY_NAME={YGN:"Yangon"};
+// City: YGN for R1/R1S/R2/R2S (or the Yangon tab). Other cities use their own code (BOB, MAM, MYW, TOB...).
+// When the Region column holds a group code such as "R1-O" (R1 Other City), the city comes from the Township column.
+function cityCode(g,tw){g=String(g||"").trim().toUpperCase();tw=String(tw||"").trim().toUpperCase();if(!g||/^R\d/.test(g)||g==="OTHER")return tw||g||"OTHER";return g;}
+function subCity(r){return cityCode(r.r,r.tw);}   // area inside R1-O: BOB, MAM, MYW, TOB...
+function cityOf(r){const g=String(r.r||"").trim().toUpperCase();if(r.cy==="YGN"||(!r.cy&&(!g||YGN_REG.test(g))))return"YGN";return"R1-O";}
+function tagCity(r,ygnTab){const g=String(r.r||"").trim().toUpperCase();r.cy=(ygnTab||YGN_REG.test(g))?"YGN":"R1-O";}
+const CITY_NAME={YGN:"Yangon","R1-O":"R1 Other Cities"};
 function cityList(){const c=count(ALLF,r=>r.cy).map(x=>x[0]);return c.sort((a,b)=>(a==="YGN"?-1:b==="YGN"?1:a.localeCompare(b)));}
 function applyCity(){
   const cs=cityList();if(S.city!=="All"&&!cs.includes(S.city))S.city=cs.includes("YGN")?"YGN":"All";
@@ -426,7 +431,7 @@ function rebuild(){
     const dn=dnum(d);
     S.days[d].rows.forEach((r,i)=>{
       const b0=portNum(r.pb),a0=portNum(r.pa),bad=(b0!=null&&b0>PORT_MAX)||(a0!=null&&a0>PORT_MAX),b=bad?null:b0,a=bad?null:a0;
-      ALL.push(Object.assign({d,dn,i,t:dn*1440+(r.ar!=null?r.ar:i*0.01),pbn:b,pan:a,diff:(b!=null&&a!=null)?a-b:null,badPort:bad,st:status(r),cg:catGroup(r.cat),cy:cityOf(r),tg:r.te?teamType(r.te):(cityOf(r)!=="YGN"?cityOf(r)+" team":teamType(r.te))},r));
+      ALL.push(Object.assign({d,dn,i,t:dn*1440+(r.ar!=null?r.ar:i*0.01),pbn:b,pan:a,diff:(b!=null&&a!=null)?a-b:null,badPort:bad,st:status(r),cg:catGroup(r.cat),tg:r.te?teamType(r.te):(cityOf(r)!=="YGN"?subCity(r)+" team":teamType(r.te))},r,{cy:cityOf(r),r:cityOf(r)==="YGN"?r.r:subCity(r)}));
     });
   }
   ALL.sort((x,y)=>x.t-y.t);
@@ -563,9 +568,9 @@ function renderCity(){
   if(cs.length<2&&S.city!=="All"){box.hidden=true;}else box.hidden=false;
   ["All"].concat(cs).forEach(c=>{const b=el("button",{type:"button","aria-pressed":String(S.city===c),title:c==="All"?"All cities":(CITY_NAME[c]||c),text:c==="All"?"All cities":c});
     b.addEventListener("click",()=>{S.city=c;try{localStorage.setItem("fttx-city",c);}catch(e){}applyCity();if(S.sel&&!hasDay(S.sel))S.sel=latest();render();});box.append(b);});
-  const t=$("#brandTitle");if(t)t.textContent=S.city==="All"?"FTTx operations: all cities":S.city==="YGN"?"Yangon FTTx operations":S.city+" FTTx operations";
+  const t=$("#brandTitle");if(t)t.textContent=S.city==="All"?"FTTx operations: all cities":S.city==="YGN"?"Yangon FTTx operations":S.city==="R1-O"?"R1 Other Cities (R1-O) FTTx operations":S.city+" FTTx operations";
   const sub=$("#subtitle");if(sub&&!sub.dataset.base)sub.dataset.base=sub.textContent;
-  if(sub)sub.textContent=sub.dataset.base+(S.city==="YGN"?" · Regions R1, R1S, R2, R2S":S.city==="All"?" · Yangon and other cities":" · "+S.city+" only");
+  if(sub)sub.textContent=sub.dataset.base+(S.city==="YGN"?" · Regions R1, R1S, R2, R2S":S.city==="All"?" · YGN and R1-O":S.city==="R1-O"?" · Areas "+([...new Set(ALL.map(r=>r.r).filter(Boolean))].sort().join(", ")||"BOB, MAM, MYW, TOB"):" · "+S.city+" only");
 }
 function render(){
   renderCity();
@@ -1403,7 +1408,7 @@ const isPlanDoc=v=>!!v&&(v.kind==="plan"||String(v.file||"").startsWith("PLAN|")
 function planDates(){return Object.keys(S.plans||{}).sort();}
 function planLog(d){if(d==="LIVE")return[];const p=S.plans&&S.plans[d];if(!p)return[];const m=p.rows.find(r=>r&&r._meta);return m&&Array.isArray(m.uploads)?m.uploads:[];}
 function planRows(d){const p=d==="LIVE"?S.livePlan:(S.plans&&S.plans[d]);if(!p)return[];
-  return p.rows.filter(r=>r&&!r._meta).map((r,i)=>Object.assign({d,i,cg:catGroup(r.cat),cy:cityOf(r),tg:r.te?teamType(r.te):(cityOf(r)!=="YGN"?cityOf(r)+" team":teamType(r.te))},r)).filter(r=>S.city==="All"||r.cy===S.city);}
+  return p.rows.filter(r=>r&&!r._meta).map((r,i)=>Object.assign({d,i,cg:catGroup(r.cat),tg:r.te?teamType(r.te):(cityOf(r)!=="YGN"?subCity(r)+" team":teamType(r.te))},r,{cy:cityOf(r),r:cityOf(r)==="YGN"?r.r:subCity(r)})).filter(r=>S.city==="All"||r.cy===S.city);}
 async function writePlan(date,rows,file){
   // nothing is saved: keep the planning in memory (this browser tab) only, newest PLAN_KEEP days
   S.plans=S.plans||{};S.plans[date]={rows,parts:1,file,uploadedAt:new Date().toISOString()};
@@ -1453,7 +1458,7 @@ function planTab(P){
       const wb=XLSX.read(await f.arrayBuffer(),{type:"array"}),by={};
       for(const n of wb.SheetNames){const rows=parseSheet(XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null}));if(!rows||!rows.length)continue;
         const ygn=/yangon|ygn/i.test(n),sd=parseDate(n)||parseDate(f.name)||tdyStr();
-        rows.forEach(r=>{const g=String(r.r||"").trim().toUpperCase();r.cy=(ygn||YGN_REG.test(g))?"YGN":(g||String(r.tw||"").trim().toUpperCase()||"OTHER");const d=r._d||sd;(by[d]=by[d]||[]).push(r);});}
+        rows.forEach(r=>{const g=String(r.r||"").trim().toUpperCase();tagCity(r,ygn);const d=r._d||sd;(by[d]=by[d]||[]).push(r);});}
       if(!Object.keys(by).length){PL.pending.push({file:f.name,err:"No tab with an Engineer Name / Engineer 1 header row was found."});continue;}
       Object.keys(by).sort().forEach(d=>PL.pending.push({file:f.name,date:d,rows:by[d],cities:count(by[d],r=>r.cy).map(x=>x[0]+" "+x[1]).join(", ")}));
     }catch(e){PL.pending.push({file:f.name,err:"Could not read this file: "+e.message});}}
@@ -1554,9 +1559,9 @@ function planTab(P){
       const gr=gsT.map(g=>{const b=a.filter(r=>r.cg===g),o={g,n:b.length,ok:b.filter(r=>r.st==="ok").length,pe:b.filter(r=>r.st==="pend").length,nu:b.filter(r=>r.st==="none").length};o.pct=Math.round(o.ok*100/(o.n||1));return o;});
       body.append(table([{key:"g",label:"Group",render:x=>el("span",{class:"gtag",style:"--gc:var("+GCOL[x.g]+")",text:x.g})},{key:"n",label:"Planned",num:1},{key:"ok",label:"Resolved",num:1,cls:"c-ok"},{key:"pe",label:"Pending",num:1,cls:"c-pend"},{key:"nu",label:"Not updated",num:1},{key:"pct",label:"Done %",num:1,fmt:v=>v+"%"}],gr,{}));
       // by region (YGN) or city (Regional), with townships
-      const key=ygn?(r=>r.r||"(blank)"):(r=>r.cy||"(blank)");
+      const key=ygn?(r=>r.r||"(blank)"):(r=>subCity(r)||"(blank)");
       const rr=count(a,key).map(([k])=>{const b=a.filter(r=>key(r)===k),o={k,n:b.length,ok:b.filter(r=>r.st==="ok").length,pe:b.filter(r=>r.st==="pend").length,nu:b.filter(r=>r.st==="none").length,down:b.filter(r=>r.cg==="Site Down").length,tw:count(b,r=>r.tw).slice(0,4).map(x=>x[0]+" "+x[1]).join(", ")};o.pct=Math.round(o.ok*100/(o.n||1));return o;});
-      body.append(el("div",{style:"margin-top:8px"},table([{key:"k",label:ygn?"Region":"City",render:x=>el("b",{text:x.k})},{key:"n",label:"Planned",num:1},{key:"down",label:"Site Down",num:1},{key:"ok",label:"Resolved",num:1,cls:"c-ok"},{key:"pe",label:"Pending",num:1,cls:"c-pend"},{key:"nu",label:"Not updated",num:1},{key:"pct",label:"Done %",num:1,fmt:v=>v+"%"},{key:"tw",label:"Townships"}],rr,{sort:"n"})));
+      body.append(el("div",{style:"margin-top:8px"},table([{key:"k",label:ygn?"Region":"Area",render:x=>el("b",{text:x.k})},{key:"n",label:"Planned",num:1},{key:"down",label:"Site Down",num:1},{key:"ok",label:"Resolved",num:1,cls:"c-ok"},{key:"pe",label:"Pending",num:1,cls:"c-pend"},{key:"nu",label:"Not updated",num:1},{key:"pct",label:"Done %",num:1,fmt:v=>v+"%"},{key:"tw",label:"Townships"}],rr,{sort:"n"})));
       sec.append(card("📄 "+tn,a.length+" planned sites · "+pct(ok,a.length)+" resolved so far",body));
     });
     P.append(el("h3",{class:"subsec",text:"Today YGN and Today Regional, separately"}),sec);
@@ -1933,7 +1938,7 @@ async function gsLoad(quiet){
     const sheets=await gsFetch(),by={};let used=0;
     for(const s of sheets){const rows=parseSheet(s.aoa);if(!rows||!rows.length)continue;used++;
       const ygn=/yangon|ygn/i.test(s.name),sd=/today/i.test(s.name)?tdyStr():(parseDate(s.name)||tdyStr());
-      rows.forEach(r=>{const g=String(r.r||"").trim().toUpperCase();r._tab=s.name;r.cy=(ygn||YGN_REG.test(g))?"YGN":(g||String(r.tw||"").trim().toUpperCase()||"OTHER");const d=/today/i.test(s.name)?sd:(r._d||sd);(by[d]=by[d]||[]).push(r);});}
+      rows.forEach(r=>{const g=String(r.r||"").trim().toUpperCase();r._tab=s.name;tagCity(r,ygn);const d=/today/i.test(s.name)?sd:(r._d||sd);(by[d]=by[d]||[]).push(r);});}
     if(!used)throw new Error("No tab with an Engineer Name / Engineer 1 header row was found in the sheet.");
     const ds=Object.keys(by).sort(),date=by[tdyStr()]?tdyStr():ds[ds.length-1];
     S.livePlan={date,rows:by[date],at:new Date().toISOString(),tabs:used,dates:ds};
@@ -2257,7 +2262,7 @@ function uploads(P){
           const rows=parseSheet(XLSX.utils.sheet_to_json(wb.Sheets[s.n],{header:1,raw:true,defval:null}));
           if(!rows||!rows.length){errs.push(s.n);continue;}
           const ygnTab=/yangon|ygn/i.test(s.n);
-          rows.forEach(r=>{const g=String(r.r||"").trim().toUpperCase();r.cy=(ygnTab||YGN_REG.test(g))?"YGN":(g||String(r.tw||"").trim().toUpperCase()||"OTHER");
+          rows.forEach(r=>{const g=String(r.r||"").trim().toUpperCase();tagCity(r,ygnTab);
             const d=r._d||s.d||ydayStr();(by[d]=by[d]||[]).push(r);(tabs[d]=tabs[d]||new Set()).add(s.n);});
         }
         if(!Object.keys(by).length){S.pending.push({file:f.name,err:"No tab with an ‘Engineer Name’ header row was found."});continue;}
