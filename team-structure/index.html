@@ -121,18 +121,6 @@ h2{font-stretch:80%;font-weight:700;font-size:22px;margin:0 0 4px}
 .levels{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-bottom:16px}
 .levels b{color:var(--ink);font-size:16px;font-stretch:85%;margin-right:4px}
 @media (max-width:720px){.owners{border-top:0;padding-top:0}.ocard::before{display:none}.stem{height:14px}}
-/* Lock screen */
-.lock{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:50;padding:20px}
-.lock[hidden],#app[hidden]{display:none}
-.lock-box{background:var(--surface);border:1px solid var(--line);border-top:5px solid var(--accent);border-radius:12px;padding:26px 24px;width:min(360px,100%);display:flex;flex-direction:column;gap:10px}
-.lock-t{font-stretch:78%;font-weight:800;font-size:24px}
-.lock-s{margin:0;color:var(--muted);font-size:14px}
-.lock-box input{border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:10px 12px;font-size:16px}
-.lock-err{margin:0;color:var(--gap);font-size:14px;font-weight:600;background:color-mix(in srgb,var(--gap) 10%,transparent);border-left:3px solid var(--gap);padding:7px 10px;border-radius:4px}
-.lock-err[hidden]{display:none}
-.lock-box input.bad{border-color:var(--gap);box-shadow:0 0 0 1px var(--gap)}
-.lock-box.shake{animation:shake .35s}
-@keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
 
 /* Global search */
 .gs-wrap{position:relative;margin:0 0 18px}
@@ -217,16 +205,7 @@ td.wrap{white-space:normal;min-width:180px}
 </style>
 </head>
 <body>
-<div class="lock" id="lock">
-  <form class="lock-box" id="lockForm">
-    <div class="lock-t">Team structure portal</div>
-    <p class="lock-s">Enter the password to open.</p>
-    <input id="pw" type="password" autocomplete="current-password" aria-label="Password" autofocus>
-    <p class="lock-err" id="pwErr" role="alert" hidden>That password isn't right. Try again.</p>
-    <button class="btn primary" type="submit">Open portal</button>
-  </form>
-</div>
-<div class="wrap" id="app" hidden>
+<div class="wrap" id="app">
   <header class="top">
     <div>
       <h1>Team structure & responsibility</h1>
@@ -575,31 +554,8 @@ function renderStatus(){
   $("#status").innerHTML=`<b>${rows.length}</b> job scopes${u?`<br>Last updated ${u.toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"})}, ${u.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"})}`:""}${canWrite?"":"<br>View only"}`;
 }
 
-/* ---------- password gate ---------- */
-const PW_HASH="da7b433f108aaf33c479860456b217d21e7f75a5e8f3385bc3f5e5ba70db0d98";
-function sha256js(str){const K=[],H=[];let n=2,c=0;const isP=x=>{for(let d=2;d*d<=x;d++)if(x%d===0)return false;return true};
-  while(c<64){if(isP(n)){if(c<8)H[c]=(Math.pow(n,.5)*4294967296)|0;K[c++]=(Math.pow(n,1/3)*4294967296)|0}n++}
-  const b=[...new TextEncoder().encode(str)],l=b.length*8;b.push(128);while(b.length%64!==56)b.push(0);
-  for(let i=7;i>=0;i--)b.push(Math.floor(l/Math.pow(2,i*8))&255);
-  const r=(x,y)=>(x>>>y)|(x<<(32-y)),w=new Array(64);
-  for(let o=0;o<b.length;o+=64){for(let i=0;i<16;i++)w[i]=(b[o+i*4]<<24)|(b[o+i*4+1]<<16)|(b[o+i*4+2]<<8)|b[o+i*4+3];
-    for(let i=16;i<64;i++){const s0=r(w[i-15],7)^r(w[i-15],18)^(w[i-15]>>>3),s1=r(w[i-2],17)^r(w[i-2],19)^(w[i-2]>>>10);w[i]=(w[i-16]+s0+w[i-7]+s1)|0}
-    let [A,B,C,D,E,F,G,Hh]=H;
-    for(let i=0;i<64;i++){const t1=(Hh+(r(E,6)^r(E,11)^r(E,25))+((E&F)^(~E&G))+K[i]+w[i])|0,t2=((r(A,2)^r(A,13)^r(A,22))+((A&B)^(A&C)^(B&C)))|0;Hh=G;G=F;F=E;E=(D+t1)|0;D=C;C=B;B=A;A=(t1+t2)|0}
-    H[0]=(H[0]+A)|0;H[1]=(H[1]+B)|0;H[2]=(H[2]+C)|0;H[3]=(H[3]+D)|0;H[4]=(H[4]+E)|0;H[5]=(H[5]+F)|0;H[6]=(H[6]+G)|0;H[7]=(H[7]+Hh)|0}
-  return H.map(x=>(x>>>0).toString(16).padStart(8,"0")).join("")}
-async function sha(t){try{if(window.crypto&&crypto.subtle){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}}catch(e){}return sha256js(t)}
-function pwError(msg){const e=$("#pwErr"),i=$("#pw");e.textContent=msg;e.hidden=false;i.classList.add("bad");i.setAttribute("aria-invalid","true");
-  const b=$(".lock-box");b.classList.remove("shake");void b.offsetWidth;b.classList.add("shake");i.select()}
-function unlock(){$("#lock").hidden=true;$("#app").hidden=false;boot()}
-setTimeout(()=>{try{if(sessionStorage.getItem("tp-unlock")===PW_HASH)unlock()}catch(e){}},0);
-$("#lockForm").addEventListener("submit",async e=>{e.preventDefault();
-  const v=$("#pw").value;
-  if(!v){pwError("Please enter the password.");return}
-  let h="";try{h=await sha(v)}catch(err){h=""}
-  if(h===PW_HASH){try{sessionStorage.setItem("tp-unlock",PW_HASH)}catch(e){}unlock()}
-  else pwError("Wrong password. Please try again.")});
-$("#pw").addEventListener("input",()=>{$("#pwErr").hidden=true;$("#pw").classList.remove("bad");$("#pw").removeAttribute("aria-invalid")});
+/* ---------- start (no password) ---------- */
+setTimeout(()=>boot(),0);
 
 /* ---------- boot ---------- */
 const DATA=[{"alloc": 22, "b2": 4, "ground": 11, "main": "FTTx-Operation", "manager": "Nyein Chan Zaw", "office": 2, "order": 1, "ou": "Impl-Ops", "ou1": "FTTHOps2", "owner": "CMA-7", "region": "R2/R2s", "scope": "FTTx-Operation-R2/R2s", "sup": "Thiha-3", "town": "YGN", "_id": "r01"}, {"alloc": 18, "b2": 5, "ground": 9, "main": "FTTx-Operation", "manager": "Nyein Nyein Thu", "office": 3, "order": 2, "ou": "Impl-Ops", "ou1": "FTTHOps1", "owner": "CMA-7", "region": "R1/R1s", "scope": "FTTx-Operation-R1/R1s", "sup": "Aung Pyae Sone", "town": "YGN", "_id": "r02"}, {"alloc": 5, "b2": 0, "ground": 2, "main": "Impl", "manager": "San Min Aung", "office": 0, "order": 3, "ou": "Impl-Ops", "ou1": "FiberW", "owner": "TZ", "region": "R2/R2s", "scope": "CA2-Installation", "sup": "Kaung Khant Kyaw", "town": "YGN", "_id": "r03"}, {"alloc": 19, "b2": 2, "ground": 16, "main": "FTTx-Operation", "manager": "Chan Myae Aung-7", "office": 3, "order": 4, "ou": "Impl-Ops", "ou1": "FTTHOps1", "owner": "CMA-7", "region": "R1/R1s", "scope": "Box-Maint", "sup": "Nyan Lynn Aung", "town": "YGN", "_id": "r04"}, {"alloc": 4, "b2": 1, "ground": 2, "main": "FTTx-Operation", "manager": "Chan Myae Aung-7", "office": 2, "order": 5, "ou": "Impl-Ops", "ou1": "FTTHOps2", "owner": "CMA-7", "region": "YGN", "scope": "Box-Maint(Design and Survey)", "sup": "Sopyay Htet", "town": "YGN", "_id": "r05"}, {"alloc": 3, "b2": 1, "ground": 0, "main": "FTTx-Operation", "manager": "Thura Soe", "office": 3, "order": 6, "ou": "Impl-Ops", "ou1": "FTtxOC", "owner": "SMA", "region": "YGN/R1-O", "scope": "FTTx-Scheduling", "sup": "Kyaw Thura-5", "town": "YGN", "_id": "r06"}, {"alloc": 3, "b2": 1, "ground": 0, "main": "QC", "manager": "Thura Soe", "office": 3, "order": 7, "ou": "Impl-Ops", "ou1": "FTtxOC", "owner": "SMA", "region": "YGN/R1-O", "scope": "Closure-QC", "sup": "Myint Moe", "town": "YGN", "_id": "r07"}, {"alloc": 8, "b2": 1, "ground": 0, "main": "QC", "manager": "N/A", "office": 6, "order": 8, "ou": "Impl-Ops", "ou1": "FTtxOC", "owner": "SMA", "region": "YGN/R1-O", "scope": "Key-QC", "sup": "Nway Zin Hlaing", "town": "YGN", "_id": "r08"}, {"alloc": 3, "b2": 1, "ground": 0, "main": "QC", "manager": "N/A", "office": 3, "order": 9, "ou": "Impl-Ops", "ou1": "FTtxOC", "owner": "SMA", "region": "YGN/R1-O", "scope": "Box-QC", "sup": "Thet Mon Myint", "town": "YGN", "_id": "r09"}, {"alloc": 6, "b2": 1, "ground": 0, "main": "Fleet", "manager": "Kyaw Swar Aung", "office": 6, "order": 10, "ou": "Impl-Ops", "ou1": "Fleet", "owner": "STRM", "region": "All", "scope": "Car Planning and Complaing (office + Contract)", "sup": "Hset Min Thu", "town": "YGN", "_id": "r10"}, {"alloc": 1, "b2": 0, "ground": 0, "main": "Fleet", "manager": "Tun Tun Naing", "office": 1, "order": 11, "ou": "Impl-Ops", "ou1": "Fleet", "owner": "TTN", "region": "YGN", "scope": "Ferry-Support", "sup": "N/A", "town": "YGN", "_id": "r11"}, {"alloc": 3, "b2": 0, "ground": 0, "main": "Fleet", "manager": "Tun Tun Naing", "office": 2, "order": 12, "ou": "Impl-Ops", "ou1": "Fleet", "owner": "TTN", "region": "YGN", "scope": "Reporting & Tracking (Cars,Fuel,Ferry,Maint)", "sup": "Ei Ei Khine", "town": "YGN", "_id": "r12"}, {"alloc": 1, "b2": 1, "ground": 0, "main": "Trainning", "manager": "Kyaw Swar Aung", "office": 1, "order": 13, "ou": "Tech-Ops", "ou1": "BoxOps1", "owner": "STRM", "region": "All", "scope": "Trainning", "sup": "Aung Zaw Zaw Htwe", "town": "YGN", "_id": "r13"}, {"alloc": 8, "b2": 1, "ground": 0, "main": "RMA", "manager": "Myat Thu Maung", "office": 8, "order": 14, "ou": "Impl-Ops", "ou1": "FiberW", "owner": "STRM", "region": "All", "scope": "RMA", "sup": "Nyein Chan Htun", "town": "YGN", "_id": "r14"}, {"alloc": 12, "b2": 1, "ground": 8, "main": "Impl", "manager": "Thant Zin", "office": 1, "order": 15, "ou": "Impl-Ops", "ou1": "FiberW", "owner": "TZ", "region": "All", "scope": "Implementation-Projects", "sup": "Thet Wai Phyo", "town": "YGN", "_id": "r15"}, {"alloc": 4, "b2": 1, "ground": 4, "main": "Impl", "manager": "Thant Zin", "office": 0, "order": 16, "ou": "Impl-Ops", "ou1": "FiberW", "owner": "TZ", "region": "All", "scope": "Pole-Erecting", "sup": "Zwe Nay Paing", "town": "YGN", "_id": "r16"}, {"alloc": 4, "b2": 0, "ground": 3, "main": "Impl", "manager": "Thant Zin", "office": 1, "order": 17, "ou": "Impl-Ops", "ou1": "FiberW", "owner": "TZ", "region": "All", "scope": "Site Leasing", "sup": "N/A", "town": "YGN", "_id": "r17"}, {"alloc": 2, "b2": 0, "ground": 0, "main": "Support", "manager": "Thant Zin", "office": 2, "order": 18, "ou": "Impl-Ops", "ou1": "FiberW", "owner": "TZ", "region": "All", "scope": "Office Support(All)", "sup": "N/A", "town": "YGN", "_id": "r18"}, {"alloc": 12, "b2": 1, "ground": 7, "main": "Impl", "manager": "San Min Aung", "office": 2, "order": 19, "ou": "Impl-Ops", "ou1": "FiberW", "owner": "TZ", "region": "All", "scope": "Improvement-Porjects", "sup": "Kaung Khant Kyaw", "town": "YGN", "_id": "r19"}, {"alloc": 4, "b2": 1, "ground": 3, "main": "FTTx-Operation", "manager": "Soe Min Htun", "office": 0, "order": 20, "ou": "Impl-Ops", "ou1": "FiberOps1", "owner": "YZO", "region": "MAM", "scope": "FTTx-Operation-MAM", "sup": "Aung Pyae Phyo-6", "town": "MAM", "_id": "r20"}, {"alloc": 7, "b2": 1, "ground": 4, "main": "LAN-Operation", "manager": "Soe Min Htun", "office": 0, "order": 21, "ou": "Tech-Ops", "ou1": "BackEndOps1", "owner": "YZO", "region": "MAM", "scope": "LAN-Operation(MAM)", "sup": "Paing Toe", "town": "MAM", "_id": "r21"}, {"alloc": 1, "b2": 1, "ground": 0, "main": "FTTx-Operation", "manager": "Kaung Myat Thu-5", "office": 1, "order": 22, "ou": "Impl-Ops", "ou1": "FiberOps1", "owner": "YZO", "region": "R1-O", "scope": "Office Support(R1-Other cities)", "sup": "Thandar Phyo", "town": "TOB", "_id": "r22"}, {"alloc": 7, "b2": 3, "ground": 4, "main": "FTTx-Operation", "manager": "Kaung Myat Thu-5", "office": 1, "order": 23, "ou": "Impl-Ops", "ou1": "FiberOps1", "owner": "YZO", "region": "BOB", "scope": "FTTx-Operation-BOB", "sup": "Lwin Phyo Hein", "town": "BOB", "_id": "r23"}, {"alloc": 3, "b2": 2, "ground": 2, "main": "FTTx-Operation", "manager": "Kaung Myat Thu-5", "office": 0, "order": 24, "ou": "Impl-Ops", "ou1": "FiberOps1", "owner": "YZO", "region": "TOB", "scope": "FTTx-Operation-TOB", "sup": "Naing Lin Aung-2", "town": "TOB", "_id": "r24"}, {"alloc": 3, "b2": 1, "ground": 3, "main": "FTTx-Operation", "manager": "Kaung Myat Thu-5", "office": 0, "order": 25, "ou": "Impl-Ops", "ou1": "FiberOps1", "owner": "YZO", "region": "MYW", "scope": "FTTx-Operation-MYW", "sup": "Aung Soe Min", "town": "MYW", "_id": "r25"}, {"alloc": 21, "b2": 4, "ground": 17, "main": "LAN-Operation", "manager": "Ei Mon Khine San", "office": 2, "order": 26, "ou": "Tech-Ops", "ou1": "BackEndOps1", "owner": "YZO", "region": "BOB", "scope": "LAN-Operation(BOB)", "sup": "Hein Soe Win", "town": "BOB", "_id": "r26"}, {"alloc": 8, "b2": 2, "ground": 7, "main": "LAN-Operation", "manager": "Ei Mon Khine San", "office": 1, "order": 27, "ou": "Tech-Ops", "ou1": "BackEndOps1", "owner": "YZO", "region": "TOB", "scope": "LAN-Operation(TOB)", "sup": "Thandar Moe", "town": "TOB", "_id": "r27"}, {"alloc": 5, "b2": 1, "ground": 5, "main": "LAN-Operation", "manager": "Ei Mon Khine San", "office": 0, "order": 28, "ou": "Tech-Ops", "ou1": "BackEndOps1", "owner": "YZO", "region": "MYW", "scope": "LAN-Operation(MYW)", "sup": "Paing Nyein Oo", "town": "MYW", "_id": "r28"}, {"alloc": 10, "b2": 2, "ground": 8, "main": "LAN-Operation", "manager": "N/A", "office": 1, "order": 29, "ou": "Tech-Ops", "ou1": "BackEndOps1", "owner": "STKZ", "region": "R1s", "scope": "LAN-Operation(SAY)", "sup": "Hteet Lwin Aung", "town": "YGN", "_id": "r29"}, {"alloc": 3, "b2": 1, "ground": 3, "main": "LAN-Operation", "manager": "N/A", "office": 0, "order": 30, "ou": "Tech-Ops", "ou1": "BoxOps1", "owner": "STKZ", "region": "YGN", "scope": "Fix-Wireless", "sup": "N/A", "town": "YGN", "_id": "r30"}, {"alloc": 15, "b2": 1, "ground": 13, "main": "LAN-Operation", "manager": "SoeThura Htet", "office": 0, "order": 31, "ou": "Tech-Ops", "ou1": "BackEndOps1", "owner": "YZO", "region": "R1", "scope": "LAN-Operation(NAY)", "sup": "Aung Zaw Zaw Htwe", "town": "YGN", "_id": "r31"}, {"alloc": 10, "b2": 2, "ground": 7, "main": "LAN-Operation", "manager": "Ye Kyaw", "office": 1, "order": 32, "ou": "Tech-Ops", "ou1": "BoxOps1", "owner": "STKZ", "region": "R1", "scope": "LAN-Operation(TNY)", "sup": "Su Zin Win", "town": "YGN", "_id": "r32"}, {"alloc": 6, "b2": 3, "ground": 0, "main": "LAN-Operation", "manager": "Min Khnat Thu", "office": 5, "order": 33, "ou": "Tech-Ops", "ou1": "BackEndOps1", "owner": "TTN", "region": "YGN", "scope": "Reporting & Tracking(R1,R1s)", "sup": "N/A", "town": "YGN", "_id": "r33"}, {"alloc": 14, "b2": 2, "ground": 10, "main": "LAN-Operation", "manager": "Tun Tun Naing", "office": 1, "order": 34, "ou": "Tech-Ops", "ou1": "BackEndOps1", "owner": "TTN", "region": "R1", "scope": "LAN-Operation(TAY)", "sup": "Min Thu Rein", "town": "YGN", "_id": "r34"}, {"alloc": 2, "b2": 0, "ground": 0, "main": "Impl", "manager": "Kyaw Kyaw", "office": 0, "order": 35, "ou": "Impl-Ops", "ou1": "FiberW", "owner": "TZ", "region": "All", "scope": "Migration-Projects", "sup": "N/A", "town": "All", "_id": "r35"}, {"alloc": 0, "b2": 0, "ground": 0, "main": "Impl", "manager": "Kyaw Kyaw", "office": 0, "order": 36, "ou": "Impl-Ops", "ou1": "FiberW", "owner": "TZ", "region": "All", "scope": "Ground Manager", "sup": "N/A", "town": "All", "_id": "r36"}, {"alloc": 2, "b2": 0, "ground": 0, "main": "Support", "manager": "Nyein Nyein Thu", "office": 2, "order": 37, "ou": "Impl-Ops", "ou1": "FTTHOps1", "owner": "SMA", "region": "YGN", "scope": "Office Support(All)", "sup": "N/A", "town": "YGN", "_id": "r37"}, {"alloc": 0, "b2": 0, "ground": 0, "main": "QC", "manager": "Myat Thu Maung", "office": 0, "order": 38, "ou": "Impl-Ops", "ou1": "FiberW", "owner": "STRM", "region": "All", "scope": "Go-No-Go-QC", "sup": "N/A", "town": "All", "_id": "r38"}, {"alloc": 2, "b2": 0, "ground": 0, "main": "Fleet", "manager": "Kyaw Swar Aung", "office": 1, "order": 39, "ou": "Impl-Ops", "ou1": "Fleet", "owner": "STRM", "region": "All", "scope": "Maintenance / Accident", "sup": "N/A", "town": "YGN", "_id": "r39"}, {"alloc": 1, "b2": 0, "ground": 0, "main": "Fleet", "manager": "Tun Tun Naing", "office": 1, "order": 40, "ou": "Impl-Ops", "ou1": "Fleet", "owner": "TTN", "region": "All", "scope": "Fuel-Control and related", "sup": "N/A", "town": "YGN", "_id": "r40"}, {"alloc": 1, "b2": 0, "ground": 0, "main": "Fleet", "manager": "Tun Tun Naing", "office": 0, "order": 41, "ou": "Tech-Ops", "ou1": "BoxOps1", "owner": "TTN", "region": "R1", "scope": "R1's car planning and complaining", "sup": "Min Thu Rein", "town": "YGN", "_id": "r41"}, {"alloc": 16, "b2": 2, "ground": 9, "main": "LAN-Operation", "manager": "N/A", "office": 1, "order": 42, "ou": "Tech-Ops", "ou1": "BackEndOps1", "owner": "STKZ", "region": "R1s", "scope": "LAN-Operation(MTY & TEY)", "sup": "Htay Win Kyaw", "town": "YGN", "_id": "r42"}, {"alloc": 2, "b2": 1, "ground": 0, "main": "Design", "manager": "Phoo Myat Thwe", "office": 1, "order": 43, "ou": "Impl-Ops", "ou1": "FiberW", "owner": "SMA", "region": "All", "scope": "Core Planning(impl + ops)", "sup": "Aye Thandar Htun", "town": "YGN", "_id": "r43"}, {"alloc": 2, "b2": 1, "ground": 0, "main": "Design", "manager": "N/A", "office": 1, "order": 44, "ou": "Impl-Ops", "ou1": "FiberW", "owner": "SMA", "region": "All", "scope": "Pole,MIH & Househole related (all)", "sup": "EiEiKhine", "town": "YGN", "_id": "r44"}, {"alloc": 1, "b2": 0, "ground": 0, "main": "Design", "manager": "Wai Yan Htet Aung", "office": 1, "order": 45, "ou": "Impl-Ops", "ou1": "FiberW", "owner": "YZO", "region": "All", "scope": "POI/PortFull , Active/Passive Poles Daily Operation", "sup": "N/A", "town": "YGN", "_id": "r45"}, {"alloc": 1, "b2": 0, "ground": 1, "main": "Design", "manager": "Phyo Thet Khine", "office": 0, "order": 46, "ou": "Impl-Ops", "ou1": "FiberW", "owner": "YZO", "region": "All", "scope": "Fttx-Design & Operation Design", "sup": "N/A", "town": "YGN", "_id": "r46"}, {"alloc": 0, "b2": 0, "ground": 0, "main": "Design", "manager": "Phyo Thet Khine", "office": 0, "order": 47, "ou": "Impl-Ops", "ou1": "FiberW", "owner": "YZO", "region": "All", "scope": "Code Center", "sup": "N/A", "town": "YGN", "_id": "r47"}, {"alloc": 0, "b2": 0, "ground": 0, "main": "Impl", "manager": "N/A", "office": 0, "order": 48, "ou": "Impl-Ops", "ou1": "FiberW", "owner": "SMA", "region": "All", "scope": "Project , inventory and resource Planning", "sup": "N/A", "town": "YGN", "_id": "r48"}, {"alloc": 11, "b2": 0, "ground": 9, "main": "LAN-Operation", "manager": "Min Khnat Thu", "office": 0, "order": 49, "ou": "Tech-Ops", "ou1": "BackEndOps1", "owner": "TTN", "region": "R1s", "scope": "LAN-Operation(DOY)", "sup": "N/A", "town": "YGN", "_id": "r49"}], META={"headCode": "YZO", "headName": "Ye Zaw Oo", "reportsTo": "Phyo Kyi Thein", "ownerNames": {"YZO": "Ye Zaw Oo"}, "updatedAt": "2026-09-29T09:00:00Z"};
@@ -711,7 +667,7 @@ $("#vTbl").addEventListener("click",async e=>{
   else if(b.dataset.cmp){const i=VS.list.findIndex(v=>String(v.id)===b.dataset.cmp);VS.cmpB=String(VS.list[i].id);VS.cmpA=String(VS.list[i+1].id);vRenderCompare();$("#vCmpBar").scrollIntoView({behavior:"smooth",block:"start"});}
   else if(b.dataset.file)vDownload(b.dataset.file);
   else if(b.dataset.del){const v=vById(b.dataset.del);if(!confirm(`Delete ${vLabel(v)}? This can't be undone.`))return;
-    const {error}=await VS.sb.from("team_versions").delete().eq("id",v.id);if(error){toast("Couldn't delete: "+error.message);return;}
+    const {error}=await VS.sb.from("team_versions").delete().eq("id",v.id);if(error){toast(/row-level security|permission|policy/i.test(error.message)?"The database doesn't allow deleting versions.":"Couldn't delete: "+error.message);return;}
     delete VS.cache[v.id];await vLoadList();if(!VS.list.length){VS.list=[BASE];VS.baseOnly=true;}
     if(!vById(VS.cur))await vShow(VS.list[0].id);VS.cmpA=VS.cmpB=null;vRender();toast("Version deleted");}
 });
@@ -739,15 +695,6 @@ function nextVersion(){const n=VS.list.map(v=>parseFloat(v.version)).filter(isFi
 function vRenderUpload(){
   const box=$("#vUpload");
   if(!VS.sb){box.innerHTML=`<div class="vcard"><h3>Upload a new version</h3><p class="hint" style="margin:0">Uploading needs the online database, which couldn't be reached. Check the internet connection and reload.</p></div>`;return;}
-  if(!VS.signed){
-    box.innerHTML=`<div class="vcard"><h3>Upload a new version</h3><p class="hint">Only the portal owner can upload. Enter the owner password (the same one used to edit the Impl-Ops main page).</p>
-      <div class="vrow"><input type="password" id="vPw" placeholder="Owner password" aria-label="Owner password" autocomplete="current-password"><button class="btn primary" type="button" id="vSign">Sign in</button><span class="vmsg" id="vSignMsg" role="status"></span></div></div>`;
-    const go=async()=>{const pw=$("#vPw").value;if(!pw)return;$("#vSignMsg").textContent="Checking…";$("#vSignMsg").className="vmsg";
-      const {data,error}=await VS.sb.auth.signInWithPassword({email:OWNER_EMAIL,password:pw});
-      if(error||!isOwner(data.session)){$("#vSignMsg").textContent="Wrong password. Try again.";$("#vSignMsg").className="vmsg err";return;}
-      VS.signed=true;vRender();toast("Signed in");};
-    $("#vSign").onclick=go;$("#vPw").onkeydown=e=>{if(e.key==="Enter")go();};return;
-  }
   const today=new Date().toISOString().slice(0,10);
   box.innerHTML=`<div class="vcard"><h3>Upload a new version</h3>
     <p class="hint" style="margin:0">Use the template so the columns match: <button class="btn" type="button" id="vTpl">Download template (latest version as CSV)</button> Edit it in Excel, save as .xlsx or .csv, then upload it here.</p>
@@ -759,9 +706,8 @@ function vRenderUpload(){
       <label class="wide">What changed and why (notes)<textarea id="vNotes" rows="2" maxlength="500" placeholder="e.g. New R3 team under CMA-7; Thiha-3 moved to R2s"></textarea></label>
     </div>
     <div id="vPrev"></div>
-    <div class="vrow" style="margin-top:10px"><button class="btn primary" type="button" id="vSave" disabled>Save as new version</button><button class="btn" type="button" id="vOut">Sign out</button><span class="vmsg" id="vSaveMsg" role="status"></span></div></div>`;
+    <div class="vrow" style="margin-top:10px"><button class="btn primary" type="button" id="vSave" disabled>Save as new version</button><span class="vmsg" id="vSaveMsg" role="status"></span></div></div>`;
   $("#vTpl").onclick=async()=>{if(VS.list[0]&&String(VS.list[0].id)!==VS.cur){await vShow(VS.list[0].id);vRenderTable();}$("#exportCsv").click();};
-  $("#vOut").onclick=async()=>{await VS.sb.auth.signOut();VS.signed=false;VS.pending=null;vRender();};
   $("#vFile").onchange=async e=>{
     const f=e.target.files[0];VS.pending=null;$("#vSave").disabled=true;$("#vPrev").innerHTML="";if(!f)return;
     if(f.size>5*1024*1024){$("#vPrev").innerHTML=`<p class="vmsg err">This file is larger than 5 MB.</p>`;return;}
@@ -784,7 +730,7 @@ function vRenderUpload(){
       const {data,error}=await VS.sb.from("team_versions").insert({version:ver,effective_date:$("#vEff").value||null,notes:$("#vNotes").value.trim(),uploaded_by:$("#vBy").value.trim(),file_name:P.file_name,file_b64:P.file_b64,row_count:P.rows.length,rows:P.rows,meta:Object.assign({},META,meta,{updatedAt:undefined})}).select("id").single();
       if(error)throw error;
       VS.pending=null;await vLoadList();await vShow(data.id);VS.cmpA=VS.cmpB=null;vRender();toast(`Version ${ver} saved`);
-    }catch(err){msg.textContent="Couldn't save: "+(err.message||err);msg.className="vmsg err";$("#vSave").disabled=false;}
+    }catch(err){const em=String(err.message||err);msg.textContent=/row-level security|permission|policy|401|403/i.test(em)?"The database is refusing uploads. In Supabase, allow uploads for the team_versions table (see the setup steps), then try again.":"Couldn't save: "+em;msg.className="vmsg err";$("#vSave").disabled=false;}
   };
 }
 
@@ -793,8 +739,8 @@ async function boot(){if(booted)return;booted=true;
   rows=DATA;meta=META;canWrite=false;document.body.classList.add("ro");
   $("#exportCsv").hidden=false;
   if(window.supabase&&window.supabase.createClient){
-    try{VS.sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{storageKey:"team-structure-auth"}});
-      try{const {data}=await VS.sb.auth.getSession();VS.signed=isOwner(data&&data.session);}catch(e){}
+    try{VS.sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false}});
+      VS.signed=true;
       await vLoadList();}catch(e){VS.sb=null;}
   }
   if(!VS.list.length){VS.list=[BASE];VS.baseOnly=true;}
