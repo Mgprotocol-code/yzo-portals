@@ -140,6 +140,16 @@ h2{font-stretch:80%;font-weight:700;font-size:22px;margin:0 0 4px}
 .scopes li.hl{background:color-mix(in srgb,var(--accent) 14%,transparent);outline-offset:0;border-radius:4px}
 @media (max-width:720px){.gs-item{grid-template-columns:1fr;gap:2px}.gs-wrap kbd{display:none}}
 
+/* OU-1 x township pivot */
+.pivot tbody th{background:none;color:var(--ink);font-size:14px;position:static}
+.pivot td.pv{background:color-mix(in srgb,var(--accent) var(--k),transparent);font-weight:600}
+.pivot td.pv.pv-ground{background:color-mix(in srgb,var(--ok) var(--k),transparent)}
+.pivot .pv-first{border-left:2px solid var(--line)}
+.pivot th.pv-grp{text-align:center}
+.pivot th.pv-sub{font-weight:500;font-size:11.5px}
+.pivot td.pv-empty{color:var(--muted)}
+.pivot td.pv-tot{font-weight:700;border-left:2px solid var(--line)}
+
 /* Tables */
 .tbl-wrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
 table{border-collapse:collapse;width:100%;font-size:14px}
@@ -244,6 +254,10 @@ td.wrap{white-space:normal;min-width:180px}
     <p class="hint">Headcount grouped your way. Current = Office + Ground. Required = Allocated − Current.</p>
     <div class="groupsel" id="groupsel"></div>
     <div class="tbl-wrap"><table id="sumTbl"></table></div>
+    <h2 style="margin-top:30px">Office and ground HCs by OU-1 and home township</h2>
+    <p class="hint">Headcount for each OU-1, split by home township. Choose office vs ground side by side, or one of them on its own. Darker cells have more people. Hover a cell for all numbers.</p>
+    <div class="groupsel" id="pivotMode"></div>
+    <div class="tbl-wrap"><table id="pivotTbl" class="pivot"></table></div>
     <h2 style="margin-top:30px">Where headcount is needed</h2>
     <p class="hint">Job scopes with open positions, largest first.</p>
     <div class="tbl-wrap"><table id="needTbl"></table></div>
@@ -393,7 +407,35 @@ $("#nameOwners").onclick=()=>{
 };
 /* ---------- summary ---------- */
 const GROUPS=[["owner","Owner"],["manager","Manager"],["sup","Supervisor"],["main","Main function"],["ou","OU"],["ou1","OU-1"],["region","Region"],["town","Township"]];
+let pvMode="split";
+function renderPivot(){
+  const RK="ou1",CK="town",lab=v=>isNA(v)?"N/A":String(v).trim();
+  const cell={},rT={},cT={};
+  rows.forEach(r=>{const a=lab(r[RK]),b=lab(r[CK]);((cell[a]=cell[a]||{})[b]=cell[a][b]||[]).push(r);(rT[a]=rT[a]||[]).push(r);(cT[b]=cT[b]||[]).push(r)});
+  const R=Object.keys(rT).sort((x,y)=>sum(rT[y]).cur-sum(rT[x]).cur||x.localeCompare(y));
+  const C=Object.keys(cT).sort((x,y)=>sum(cT[y]).cur-sum(cT[x]).cur||x.localeCompare(y));
+  const M={split:"Office vs ground",office:"Office HCs",ground:"Ground HCs",cur:"Total current"};
+  $("#pivotMode").innerHTML=Object.entries(M).map(([k,l])=>`<button type="button" data-pm="${k}" aria-pressed="${k===pvMode}">${l}</button>`).join("");
+  const keys=pvMode==="split"?["office","ground"]:[pvMode];
+  const SL={office:"Office",ground:"Ground",cur:"Current"};
+  const max={};keys.forEach(k=>{max[k]=0;R.forEach(a=>C.forEach(b=>{const l=cell[a][b];if(l)max[k]=Math.max(max[k],sum(l)[k])}))});
+  const tip=(t,n,what)=>`${what}: office ${t.office}, ground ${t.ground}, current ${t.cur} / ${t.alloc} allocated${t.req>0?`, need ${t.req}`:""} · ${n} job scope${n>1?"s":""}`;
+  const cells=(l,what,tot)=>{const t=l?sum(l):null;return keys.map((k,i)=>{
+    const cls=(pvMode==="split"&&i===0?"pv-first ":"")+(tot?"pv-tot ":"");
+    if(!t)return `<td class="num pv-empty ${cls}">–</td>`;
+    const kk=!tot&&max[k]?t[k]/max[k]:0;
+    return `<td class="num ${tot?"":"pv"} pv-${k} ${cls}" style="--k:${(kk*55).toFixed(0)}%" title="${esc(tip(t,l.length,what))}">${t[k]}</td>`}).join("")};
+  const T=sum(rows),span=keys.length;
+  const head=pvMode==="split"
+    ?`<tr><th rowspan="2">OU-1 \\ Home township</th>${C.map(b=>`<th class="num pv-first pv-grp" colspan="2">${esc(b)}</th>`).join("")}<th class="num pv-first pv-grp" colspan="2">Total</th></tr><tr>${[...C,"T"].map(()=>`<th class="num pv-first pv-sub">Office</th><th class="num pv-sub">Ground</th>`).join("")}</tr>`
+    :`<tr><th>OU-1 \\ Home township</th>${C.map(b=>`<th class="num">${esc(b)}</th>`).join("")}<th class="num pv-first">Total</th></tr>`;
+  $("#pivotTbl").innerHTML=`<thead>${head}</thead>
+  <tbody>${R.map(a=>`<tr><th scope="row">${esc(a)}</th>${C.map(b=>cells(cell[a][b],a+" · "+b)).join("")}${cells(rT[a],a,true)}</tr>`).join("")}</tbody>
+  <tfoot><tr><td>Total</td>${C.map(b=>cells(cT[b],b,true)).join("")}${cells(rows,"All",true)}</tr></tfoot>`;
+}
+document.addEventListener("click",e=>{const b=e.target.closest("#pivotMode button");if(!b)return;pvMode=b.dataset.pm;renderPivot()});
 function renderSummary(){
+  renderPivot();
   $("#groupsel").innerHTML=GROUPS.map(([k,l])=>`<button data-g="${k}" aria-pressed="${k===groupBy}">By ${l.toLowerCase()}</button>`).join("");
   const g=new Map();
   rows.forEach(r=>{const k=isNA(r[groupBy])?"N/A":String(r[groupBy]).trim();if(!g.has(k))g.set(k,[]);g.get(k).push(r)});
